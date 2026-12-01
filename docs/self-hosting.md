@@ -120,10 +120,11 @@ Vercel Cron, 02:30 UTC
 
 1. **The cron job** (`api/cron/snapshot.mjs`) runs at 02:30 UTC (`crons` in `vercel.json`). Vercel calls it with
    `Authorization: Bearer $CRON_SECRET`, and it refuses requests without that header.
-2. **It publishes a job for every signed-in user** whose GitHub sign-in still works, in batches of 100
-   (`lib/snapshot-queue.mjs`). Each batch becomes visible 5 seconds after the previous one, so the work ramps up instead
-   of hitting GitHub and the database all at once. The job's idempotency key is the user id plus the date, so if Vercel
-   calls the cron job twice in a day, the second run adds nothing.
+2. **It publishes a job for every signed-in user** whose GitHub sign-in still works and who hasn't been snapshotted in
+   the last 20 hours, in batches of 100 (`lib/snapshot-queue.mjs`). Each batch becomes visible 5 seconds after the
+   previous one, so the work ramps up instead of hitting GitHub and the database all at once. The 20-hour rule also means
+   a second cron call on the same day queues nobody twice. Jobs don't use the queue's idempotency keys, because a send
+   with a key is billed as two operations.
 3. **Vercel Queues calls the consumer** (`api/queues/snapshot.mjs`, registered under `experimentalTriggers` in
    `vercel.json`) once per job, with many running at the same time. Each call refreshes that user's GitHub token if needed,
    fetches their followers and following, and saves the changes (`lib/snapshot.mjs`).
@@ -133,9 +134,9 @@ Vercel Cron, 02:30 UTC
 
 **Safety.** The queue trigger makes the consumer function private: Vercel only lets its queue service call it, and it
 can't be reached from the internet. Jobs are also signed with `AUTH_SECRET`, and the consumer ignores anything unsigned,
-altered or more than two days old. Delivery is at least once: a job for someone
-snapshotted after it was queued (a duplicate delivery, or a manual **Sync**) is skipped, and a snapshot that runs twice
-records no extra changes anyway.
+altered or more than two days old. Delivery is at least once, so a job is skipped when its user was snapshotted any time
+from an hour before it was queued (by a duplicate delivery, a second cron call or a manual **Sync**). A snapshot that
+runs twice records no extra changes anyway.
 
 **Fallback.** The queue is used when running on Vercel (`VERCEL=1`), or when `GHFS_SNAPSHOT_QUEUE=on`. Elsewhere, with
 `GHFS_SNAPSHOT_QUEUE=off`, or for any jobs the queue refuses, the cron job snapshots users itself, one at a time, for up to
@@ -150,7 +151,8 @@ ghfstats uses 10: the four sign-in routes share `api/auth/[action].mjs` (their h
 and the queue consumer must stay separate, because a function with a queue trigger is private and Vercel Cron couldn't
 reach it.
 
-**Cost.** Each user is one queue message plus one function call a day. Vercel Queues is in public beta and is billed per
+**Cost.** Each user is one queue message plus one function call a day: about 3 queue operations (send, delivery,
+acknowledgement), or roughly 90 a month, against the Hobby plan's 1,000,000 free operations. Vercel Queues is in public beta and is billed per
 operation; see [Queues pricing](https://vercel.com/docs/queues/pricing).
 
 ## Limits

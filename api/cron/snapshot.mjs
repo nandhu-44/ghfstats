@@ -8,7 +8,7 @@ import { env, signInConfigured, snapshotQueueEnabled } from "../../lib/config.mj
 import { safeEqual } from "../../lib/crypto.mjs";
 import { fail, handle, json } from "../../lib/http.mjs";
 import { ReauthError, takeSnapshot } from "../../lib/snapshot.mjs";
-import { enqueueSnapshots } from "../../lib/snapshot-queue.mjs";
+import { enqueueSnapshots, isDue } from "../../lib/snapshot-queue.mjs";
 import { getStore } from "../../lib/store.mjs";
 
 const BUDGET_MS = 240e3;
@@ -28,7 +28,14 @@ export const GET = handle(async (request) => {
 
   const useQueue = snapshotQueueEnabled();
   let users = await store.listUsersForCron(useQueue ? QUEUE_LIMIT : INLINE_LIMIT);
-  const result = { ok: true, mode: useQueue ? "queue" : "inline", total: users.length, queued: 0, done: 0, changes: 0, reauth: 0, failed: 0, left: 0 };
+  let fresh = 0;
+  if (useQueue) {
+    // Only users not snapshotted in the last 20 hours, so a second call on the same day queues nobody twice.
+    const due = users.filter((u) => isDue(u, started));
+    fresh = users.length - due.length;
+    users = due;
+  }
+  const result = { ok: true, mode: useQueue ? "queue" : "inline", total: users.length, fresh, queued: 0, done: 0, changes: 0, reauth: 0, failed: 0, left: 0 };
 
   if (useQueue) {
     const { queued, failed } = await enqueueSnapshots(users, new Date(started));

@@ -489,26 +489,45 @@ test("daily snapshots through the queue: one signed job per user, fallback, dupl
     },
   });
   const cron = () => fetch(base + "/api/cron/snapshot", { headers: { authorization: "Bearer cron-secret-value" } }).then((r) => r.json());
+  const queuedFor = () => sent.filter((m) => q.readJob(m.payload)?.userId === id);
+  // Pretend the user's last snapshot was a day ago, so they're due again.
+  const age = async () => memory.saveSnapshot(id, {
+    login: "queued", name: "Queued", avatarUrl: "", followers: (await memory.getEdges(id)).followers, following: [],
+    events: [], daily: { day: "2000-01-01", followers: 0, following: 0, mutuals: 0 }, at: new Date(Date.now() - 86400e3),
+  });
   try {
     await client().signIn(); // baseline snapshot
-    const before = (await memory.getUser(id)).lastSnapshotAt;
 
-    // The cron job only queues: nothing is snapshotted yet, and every job is signed and keyed per day.
+    // Just snapshotted, so not due: the cron job queues nothing for this user.
     let r = await cron();
     assert.strictEqual(r.mode, "queue");
+    assert.strictEqual(queuedFor().length, 0);
+    assert.ok(r.fresh >= 1);
+
+    // A day later the cron job queues a signed job, without an idempotency key, and snapshots nobody itself.
+    await age();
+    const before = (await memory.getUser(id)).lastSnapshotAt;
+    r = await cron();
     assert.strictEqual(r.queued, r.total);
     assert.strictEqual(r.done, 0);
-    const mine = sent.find((m) => q.readJob(m.payload)?.userId === id);
-    assert.ok(mine, "a job was queued for the user");
+    assert.strictEqual(queuedFor().length, 1, "a job was queued for the user");
+    const mine = queuedFor()[0];
     assert.strictEqual(mine.topic, q.TOPIC);
-    assert.match(mine.idempotencyKey, new RegExp(`^snap-${id}-\\d{4}-\\d{2}-\\d{2}$`));
+    assert.ok(!("idempotencyKey" in mine), "sends carry no idempotency key (it doubles their cost)");
     assert.deepStrictEqual((await memory.getUser(id)).lastSnapshotAt, before);
+    // A second cron call before the job has run queues it again; the consumer then does the work once.
+    await cron();
+    assert.strictEqual(queuedFor().length, 2);
+    const again = queuedFor()[1];
 
     // The consumer takes the snapshot and records changes; a second delivery of the same job does nothing.
     fake.state.followers = [acct(41, "q1"), acct(42, "q2")];
     assert.strictEqual(await q.runSnapshotJob(memory, mine.payload), "ok");
     assert.ok((await memory.getEvents(id)).some((e) => e.kind === "followed_you" && e.login === "q2"));
     assert.strictEqual(await q.runSnapshotJob(memory, mine.payload), "done", "duplicate delivery is skipped");
+    assert.strictEqual(await q.runSnapshotJob(memory, again.payload), "done", "the second cron call's job is skipped");
+    r = await cron();
+    assert.strictEqual(queuedFor().length, 2, "after the snapshot, a third cron call queues nothing");
 
     // Forged, tampered and stale jobs are ignored.
     assert.strictEqual(await q.runSnapshotJob(memory, { job: `snap:${id}:${Date.now()}.forged` }), "invalid");
@@ -518,7 +537,7 @@ test("daily snapshots through the queue: one signed job per user, fallback, dupl
     assert.strictEqual(await q.runSnapshotJob(memory, q.makeJob(123456789, new Date())), "gone");
 
     // GitHub failures throw so the queue retries, and are recorded on the account.
-    fake.state.followMode = "ok";
+    await age();
     const failing = q.makeJob(id, new Date(Date.now() + 1000));
     const savedMe = fake.state.me;
     fake.state.me = { ...savedMe, id: 1 }; // token now "belongs" to another account: permanent
@@ -534,12 +553,15 @@ test("daily snapshots through the queue: one signed job per user, fallback, dupl
     // If the queue refuses a job, the cron job snapshots that user itself; if the queue is down, everyone.
     mode = "refuse-mine";
     fake.state.followers = [acct(41, "q1"), acct(42, "q2"), acct(43, "q3")];
+    await age();
     r = await cron();
     assert.strictEqual(r.done, 1);
     assert.strictEqual(r.queued, r.total - 1);
     assert.ok((await memory.getEvents(id)).some((e) => e.login === "q3"));
     mode = "down";
+    await age();
     r = await cron();
+    assert.ok(r.total >= 1);
     assert.strictEqual(r.queued, 0);
     assert.strictEqual(r.done + r.failed + r.reauth, r.total);
 
