@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="https://ghfstats.vercel.app"><img src="https://img.shields.io/badge/live-ghfstats.vercel.app-2ea043?style=flat-square" alt="Live site"></a>
+  <a href="https://github.com/nandhu-44/ghfstats/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/nandhu-44/ghfstats/test.yml?branch=main&style=flat-square&label=tests" alt="Tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/nandhu-44/ghfstats?style=flat-square&color=0969da" alt="MIT license"></a>
   <a href="https://github.com/nandhu-44/ghfstats/stargazers"><img src="https://img.shields.io/github/stars/nandhu-44/ghfstats?style=flat-square&color=0969da" alt="GitHub stars"></a>
   <a href="https://github.com/nandhu-44/ghfstats/commits/main"><img src="https://img.shields.io/github/last-commit/nandhu-44/ghfstats?style=flat-square&color=0969da" alt="Last commit"></a>

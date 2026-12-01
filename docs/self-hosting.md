@@ -8,6 +8,7 @@ If you only want to use it, go to [ghfstats.vercel.app](https://ghfstats.vercel.
 - [Environment variables](#environment-variables)
 - [Local development](#local-development)
 - [Architecture](#architecture)
+- [Daily snapshots](#daily-snapshots)
 - [Limits](#limits)
 - [Following and unfollowing](#following-and-unfollowing)
 
@@ -42,7 +43,7 @@ The site is static files in `public/` plus serverless functions in `api/`, with 
 5. **Replace the legal pages.** `public/privacy.html` and `public/terms.html` name the operator of ghfstats.vercel.app.
    Rewrite them for yourself, your hosting providers and your jurisdiction.
 
-The daily snapshot job runs at 02:30 UTC (`crons` in `vercel.json`).
+The daily snapshot job runs at 02:30 UTC. See [Daily snapshots](#daily-snapshots).
 
 ## Environment variables
 
@@ -73,6 +74,9 @@ npm test                                           # web app, against a fake Git
 cd cli && python3 -m unittest discover -s tests    # command-line tool
 ```
 
+[GitHub Actions](../.github/workflows/test.yml) runs both suites on every push to `main` and on every pull request,
+on Node 22 and 24 and on Python 3.10 and 3.13.
+
 ## Architecture
 
 ```
@@ -97,6 +101,31 @@ compared with the last one to find follows and unfollows, because GitHub keeps n
 | `ghfs_daily` | Follower, following and mutual counts per day |
 | `ghfs_action` | Follows and unfollows made from the dashboard, for the limits |
 | `ghfs_rate` | Request counts for rate limits, under hashed keys (no IP addresses) |
+
+## Daily snapshots
+
+There's no server running all the time. Vercel functions only run when a request arrives, so the daily job is a
+[Vercel Cron Job](https://vercel.com/docs/cron-jobs): Vercel itself sends the request on a schedule.
+
+1. **The schedule** is in `vercel.json`: `"crons": [{ "path": "/api/cron/snapshot", "schedule": "30 2 * * *" }]`, which is
+   02:30 UTC every day. Vercel only runs cron jobs on the production deployment.
+2. **Vercel calls** `GET /api/cron/snapshot` with `Authorization: Bearer $CRON_SECRET`. The function (`api/cron/snapshot.mjs`)
+   refuses any request without that header, so nobody else can trigger it.
+3. **The function loads up to 500 users**, the ones snapshotted longest ago first, and skips anyone whose GitHub sign-in
+   needs renewing.
+4. **For each user, one at a time,** it refreshes their GitHub token if it's about to expire, fetches their followers and
+   following with their own token, compares them with the stored lists, and saves the changes and the day's counts in one
+   transaction (`lib/snapshot.mjs`).
+5. **It stops after about 4 minutes.** The function may run for 5 (`maxDuration: 300` in `vercel.json`), and stopping early
+   leaves time to finish cleanly. Anyone not reached this time has the oldest snapshot, so they go first tomorrow.
+
+On Vercel's Hobby plan, cron jobs can run at most once a day and may start at any point within the scheduled hour, so
+expect snapshots between 02:30 and 03:29 UTC. People can also press **Sync** on their dashboard for an immediate snapshot.
+
+**Scaling.** Users are processed one after another inside a single function, so the number snapshotted per day is capped
+by the 4-minute budget: a few hundred small accounts, fewer if accounts are large, since each 100 followers is one more
+GitHub request. If ghfstats outgrows that, the next step is to have the cron job only queue work and fan the snapshots out
+across many function calls, for example with Vercel Queues.
 
 ## Limits
 
