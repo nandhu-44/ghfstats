@@ -63,7 +63,8 @@ and a few accounts from each list.
 - Only your own account is tracked. Usernames you look up are never stored.
 - Your GitHub token is encrypted, and ghfstats asks for no access to your repositories or email.
 - No ads, no analytics, no tracking scripts, and nothing is sold or shared.
-- **Delete my data** on the dashboard erases everything and revokes access in one click.
+- **Delete my data** on the dashboard erases your data and revokes access in one click. Only your numeric GitHub id is kept,
+  so limits can't be reset by deleting and signing in again.
 
 Read the [Privacy Policy](https://ghfstats.vercel.app/privacy) for exactly what's stored and for how long.
 

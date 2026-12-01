@@ -99,7 +99,8 @@ compared with the last one to find follows and unfollows, because GitHub keeps n
 | `ghfs_edge` | Who follows whom now |
 | `ghfs_event` | Follows and unfollows found |
 | `ghfs_daily` | Follower, following and mutual counts per day |
-| `ghfs_action` | Follows and unfollows made from the dashboard, for the limits |
+| `ghfs_action` | Follows and unfollows made from the dashboard, for the limits. Survives account deletion; pruned after two days. |
+| `ghfs_deleted` | Numeric ids of accounts that deleted their data or were blocked, with deletion dates and a `blocked` flag |
 | `ghfs_rate` | Request counts for rate limits, under hashed keys (no IP addresses) |
 
 ## Daily snapshots
@@ -140,6 +141,24 @@ So one visitor or script can't run up calls for everyone, the server counts requ
 | Manual sync | 30 an hour per account, plus a two-minute cooldown |
 
 Accounts with more than 10,000 followers or following aren't tracked (`MAX_ACCOUNTS_PER_LIST` in `lib/config.mjs`).
+
+### Deleted and blocked accounts
+
+**Delete my data** removes the account and everything tied to it, but keeps a row in `ghfs_deleted` with the numeric GitHub
+id. The follow-limit records in `ghfs_action` also survive, until the daily job prunes them after two days. So deleting
+and signing in again can't reset the follow and unfollow limits. The Privacy Policy and Terms describe this.
+
+To block an account, run this in your database with its numeric GitHub id. It deletes the account's data, ends its
+sessions, and turns it away at sign-in from then on:
+
+```sql
+insert into ghfs_deleted (user_id, blocked) values (12345, true)
+on conflict (user_id) do update set blocked = true, last_deleted_at = now();
+delete from ghfs_user where id = 12345;
+```
+
+To unblock it: `update ghfs_deleted set blocked = false where user_id = 12345;`. You can find a username's id at
+`https://api.github.com/users/<username>`.
 
 ## Following and unfollowing
 

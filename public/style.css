@@ -115,7 +115,8 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line);
 .legal p, .legal li { line-height: 1.65; }
 .legal ul, .legal ol { padding-left: 22px; }
 .legal li + li { margin-top: 4px; }
-.legal h2 { scroll-margin-top: 16px; }
+.legal h2, .legal h3 { scroll-margin-top: 16px; }
+.legal h3 { margin: 22px 0 6px; }
 .legal .updated { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
 .legal .summary { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px 18px; }
 .legal .toc { margin: 24px 0 8px; font-size: 14px; }

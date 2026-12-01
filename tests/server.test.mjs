@@ -406,3 +406,56 @@ test("first sign-in without the App installed goes straight to GitHub's install 
     fake.state.me = prevMe; fake.state.installed = true; delete process.env.GITHUB_APP_SLUG;
   }
 });
+
+test("deleting keeps only the account id: follow limits carry over and blocked accounts can't sign back in", async () => {
+  enableSignIn();
+  Object.assign(process.env, { GHFS_FOLLOW_GAP_MS: "0", GHFS_RATE_LIMITS: "off" });
+  const prev = { me: fake.state.me, followers: fake.state.followers, following: fake.state.following };
+  const id = 888001;
+  fake.state.me = { id, login: "churner", name: "Churn", avatar_url: "" };
+  fake.state.followers = [acct(31, "fan1"), acct(32, "fan2")];
+  fake.state.following = [];
+  fake.state.followMode = "ok";
+  try {
+    const c = client();
+    await c.signIn();
+    // Use up the hourly follow limit (20), then delete the account.
+    const now = Date.now();
+    for (let i = 0; i < 20; i++) {
+      await memory.applyFollowChange(id, { kind: "you_followed", id: 900 + i, login: `y${i}`, type: "User", at: new Date(now - 60000 + i) });
+    }
+    const del = await c.getJson("/api/account", { method: "DELETE", headers: { origin: base } });
+    assert.strictEqual(del.status, 200);
+    assert.strictEqual(await memory.getUser(id), null, "account data is gone");
+    const gone = await memory.getDeletedUser(id);
+    assert.strictEqual(gone.deletions, 1);
+    assert.strictEqual(gone.blocked, false);
+    assert.ok(!("login" in gone), "the username isn't kept");
+
+    // Signing in again works, but the limit still applies.
+    await c.signIn();
+    assert.strictEqual((await c.getJson("/api/me")).status, 200);
+    const r = await c.getJson("/api/follow", {
+      method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify({ action: "follow", login: "fan1" }),
+    });
+    assert.strictEqual(r.status, 429, JSON.stringify(r.body));
+    assert.match(r.body.error, /20 accounts in the last hour/);
+    await c.getJson("/api/account", { method: "DELETE", headers: { origin: base } });
+    assert.strictEqual((await memory.getDeletedUser(id)).deletions, 2);
+
+    // The daily job prunes follow-limit records once they're two days old.
+    await memory.pruneActions(new Date(now + 1000));
+    assert.deepStrictEqual(await memory.recentActions(id, new Date(0)), []);
+
+    // A blocked account is turned away at sign-in, its new grant revoked, and nothing is stored.
+    await memory.blockUser(id);
+    const revoked = fake.state.revoked.length;
+    const back = await client().signIn();
+    assert.strictEqual(back.headers.get("location"), "/?signin=blocked");
+    assert.strictEqual(fake.state.revoked.length, revoked + 1);
+    assert.strictEqual(await memory.getUser(id), null);
+  } finally {
+    Object.assign(fake.state, prev);
+    delete process.env.GHFS_FOLLOW_GAP_MS; delete process.env.GHFS_RATE_LIMITS;
+  }
+});

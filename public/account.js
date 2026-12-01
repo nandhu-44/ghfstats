@@ -14,6 +14,7 @@
     unavailable: "Sign-in isn't set up on this site yet.",
     deleted: "Your data was deleted and ghfstats no longer has access to your GitHub account.",
     busy: "Too many sign-in attempts from your network. Wait a few minutes and try again.",
+    blocked: "This GitHub account can't use ghfstats. If you think that's a mistake, open an issue on GitHub.",
   };
   const notice = MESSAGES[new URLSearchParams(location.search).get("signin")];
 

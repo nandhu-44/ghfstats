@@ -25,7 +25,8 @@
     <p><strong>The short version.</strong> A quick look without signing in stores nothing on our side. If you sign in with GitHub,
       ghfstats stores your GitHub profile basics, an encrypted sign-in token, and your follower and following lists so it can spot
       changes every day. It never sells or shares your data, shows no ads and runs no analytics or tracking.
-      <strong>Delete my data</strong> on your dashboard erases everything and revokes access.</p>
+      <strong>Delete my data</strong> on your dashboard erases your data and revokes access. Only your numeric GitHub id is kept
+      afterwards, so the service's limits can't be reset by deleting and signing in again.</p>
   </div>
 
   <nav class="toc" aria-label="Contents">
@@ -74,7 +75,7 @@
       and when ghfstats first saw it.</li>
     <li><strong>Changes:</strong> each follow and unfollow it finds, with the date, plus a daily count of followers, following and mutuals.</li>
     <li><strong>Follow actions you take through ghfstats:</strong> the kind (follow or unfollow) and time, to enforce the limits in the
-      <a href="/terms#following">Terms</a>.</li>
+      <a href="/terms#following">Terms</a>. These are deleted after two days.</li>
     <li><strong>Sessions:</strong> a hash of your session id and when it expires. The session id itself lives only in your browser's cookie.</li>
     <li><strong>Sync status:</strong> when your last snapshot ran, and the last error from GitHub, if any.</li>
     <li><strong>Request counts</strong> for the limits on lookups, insights and manual syncs, keyed by a hash of your account id.</li>
@@ -94,7 +95,8 @@
     the accounts you pick and confirm, and keep the service within GitHub's limits. It is never sold, rented, shared for marketing
     or used to train models. ghfstats doesn't email you.</p>
   <p>If you're in the EU, UK or a similar jurisdiction: the legal basis for storing your data is performing the service you asked for
-    by signing in. The basis for the hashed request counts is a legitimate interest in keeping the service available to everyone.</p>
+    by signing in. The basis for the hashed request counts, the follow-action records and the deleted-account record described in
+    <a href="#after-deletion">section 9</a> is a legitimate interest in preventing abuse and keeping the service available to everyone.</p>
 
   <h2 id="others">6. Other people's usernames</h2>
   <p>Your follower and following lists name other GitHub users. That's public information on GitHub, and ghfstats stores only what
@@ -130,12 +132,24 @@
 
   <h2 id="retention">9. How long data is kept</h2>
   <ul>
-    <li><strong>Your account data</strong> stays until you delete it. If GitHub access lapses (for example, you revoke the App on GitHub),
+    <li><strong>Your account data</strong> (everything in section 3) stays until you delete it. If GitHub access lapses (for example, you revoke the App on GitHub),
       daily tracking stops but the stored data stays until you sign in again and delete it, or ask for it to be deleted.</li>
     <li><strong>Sessions</strong> expire after 30 days and are removed when you sign out.</li>
     <li><strong>Request counts</strong> expire at the end of their window (10 minutes to an hour) and are then deleted.</li>
+    <li><strong>Follow-action records</strong> (the kind and time of follows and unfollows made through ghfstats) are deleted after two days,
+      including after you delete your data, so the hourly and daily limits still apply if you sign in again.</li>
     <li><strong>Hosting logs</strong> are kept by Vercel for a short period under its own policy.</li>
   </ul>
+  <h3 id="after-deletion">What's kept after you delete your data</h3>
+  <p>When you delete your data, or if an account is blocked for breaking the <a href="/terms">Terms</a>, ghfstats keeps a single record with:</p>
+  <ul>
+    <li>your numeric GitHub user id (not your username, name or anything else);</li>
+    <li>when you first and last deleted your data, and how many times;</li>
+    <li>whether the account is blocked from using ghfstats.</li>
+  </ul>
+  <p>This record is kept indefinitely. It exists only to prevent abuse: so deleting and signing in again can't be used to reset limits or
+    get around a block. It isn't used for anything else, isn't linked to your followers or history, and isn't shared. A numeric id on its own
+    shows nothing about your activity.</p>
 
   <h2 id="security">10. Security</h2>
   <p>Sign-in tokens are encrypted at rest with AES-256-GCM. Session ids are stored only as hashes. Cookies are HttpOnly and sent only over
@@ -147,13 +161,14 @@
   <ul>
     <li><strong>See your data:</strong> your dashboard shows everything stored about your account.</li>
     <li><strong>Delete it:</strong> <strong>Delete my data and stop tracking</strong> on your dashboard erases everything in section 3 at once
-      and revokes ghfstats' access on GitHub.</li>
+      and revokes ghfstats' access on GitHub. Only the record described in <a href="#after-deletion">section 9</a> remains.</li>
     <li><strong>Revoke access:</strong> you can also remove the App any time in GitHub's settings, under <em>Applications</em>.</li>
     <li><strong>Sign out:</strong> ends the session in that browser. Daily tracking continues until you delete your data.</li>
   </ul>
   <p>Depending on where you live (for example under the GDPR or India's Digital Personal Data Protection Act), you may also have rights to
     access, correct, export or erase your data, to object to its use, and to complain to your data protection authority. To use any of
-    them, get in touch as described below.</p>
+    them, get in touch as described below. A request to erase the deleted-account record in <a href="#after-deletion">section 9</a> may be
+    refused where keeping it is needed to prevent abuse, as the law allows.</p>
 
   <h2 id="children">12. Children</h2>
   <p>ghfstats is for people who have a GitHub account, and GitHub requires users to be at least 13. ghfstats isn't aimed at children and

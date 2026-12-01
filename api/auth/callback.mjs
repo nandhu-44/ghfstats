@@ -1,7 +1,7 @@
 // GET /api/auth/callback: GitHub sends the user back here after they approve sign-in.
 import { appInstallUrl, githubClient, signInConfigured } from "../../lib/config.mjs";
 import { decrypt, safeEqual } from "../../lib/crypto.mjs";
-import { api, appInstallation, exchangeCode } from "../../lib/github.mjs";
+import { api, appInstallation, exchangeCode, revokeGrant } from "../../lib/github.mjs";
 import { handle, parseCookies, redirect } from "../../lib/http.mjs";
 import { clientIp, rateLimit } from "../../lib/ratelimit.mjs";
 import { OAUTH_COOKIE, clearCookie, startSession } from "../../lib/session.mjs";
@@ -34,6 +34,14 @@ export const GET = handle(async (request) => {
   } catch (e) {
     console.error("GitHub sign-in failed:", e.message);
     return fail("failed");
+  }
+
+  // Blocked accounts can't come back by signing in again: undo the grant they just made and stop.
+  const gone = await store.getDeletedUser(Number(me.id));
+  if (gone && gone.blocked) {
+    await revokeGrant({ ...githubClient(), accessToken: tokens.accessToken }).catch(() => false);
+    console.log("signin", JSON.stringify({ blocked: true }));
+    return fail("blocked");
   }
 
   const user = await store.upsertUser({

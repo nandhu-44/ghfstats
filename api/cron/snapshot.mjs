@@ -16,6 +16,8 @@ export const GET = handle(async (request) => {
 
   const started = Date.now();
   const store = await getStore();
+  // Follow-limit records are only needed for 24 hours; keep two days, then delete them.
+  await store.pruneActions(new Date(started - 2 * 86400e3)).catch((e) => console.warn("prune skipped", e.message));
   const users = await store.listUsersForCron(500);
   const result = { ok: true, total: users.length, done: 0, changes: 0, reauth: 0, failed: 0, left: 0 };
   for (const user of users) {
