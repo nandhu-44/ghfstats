@@ -8,8 +8,7 @@
   ],
   "crons": [{ "path": "/api/cron/snapshot", "schedule": "30 2 * * *" }],
   "functions": {
-    "api/cron/snapshot.mjs": { "maxDuration": 300 },
-    "api/queues/snapshot.mjs": {
+    "api/cron/snapshot.mjs": {
       "maxDuration": 300,
       "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "ghfs-snapshot", "retryAfterSeconds": 300 }]
     }

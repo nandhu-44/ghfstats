@@ -535,7 +535,7 @@ test("daily snapshots through the queue: one signed job per user, fallback, dupl
     assert.strictEqual(r.done + r.failed + r.reauth, r.total);
 
     // The consumer route loads the real SDK and rejects requests that aren't queue deliveries.
-    const res = await fetch(base + "/api/queues/snapshot", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    const res = await fetch(base + "/api/cron/snapshot", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     assert.ok(res.status === 400 || res.status === 500, `got ${res.status}`);
   } finally {
     q.setQueueForTests(null);
