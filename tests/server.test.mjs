@@ -459,3 +459,87 @@ test("deleting keeps only the account id: follow limits carry over and blocked a
     delete process.env.GHFS_FOLLOW_GAP_MS; delete process.env.GHFS_RATE_LIMITS;
   }
 });
+
+test("daily snapshots through the queue: one signed job per user, fallback, duplicates, forgeries, retries", async () => {
+  enableSignIn();
+  Object.assign(process.env, { GHFS_SNAPSHOT_QUEUE: "on", GHFS_RATE_LIMITS: "off" });
+  const q = await import("../lib/snapshot-queue.mjs");
+  const prev = { me: fake.state.me, followers: fake.state.followers, following: fake.state.following };
+  const id = 999001;
+  fake.state.me = { id, login: "queued", name: "Queued", avatar_url: "" };
+  fake.state.followers = [acct(41, "q1")];
+  fake.state.following = [];
+  const sent = [];
+  let mode = "ok";
+  q.setQueueForTests({
+    async sendBatch(topic, messages) {
+      if (mode === "down") throw new Error("queue unavailable");
+      sent.push(...messages.map((m) => ({ topic, ...m })));
+      return messages.map((m) => (mode === "refuse-mine" && q.readJob(m.payload).userId === id
+        ? { status: "failed", statusCode: 500, error: "nope", retryable: true } : { status: "sent", messageId: String(sent.length) }));
+    },
+  });
+  const cron = () => fetch(base + "/api/cron/snapshot", { headers: { authorization: "Bearer cron-secret-value" } }).then((r) => r.json());
+  try {
+    await client().signIn(); // baseline snapshot
+    const before = (await memory.getUser(id)).lastSnapshotAt;
+
+    // The cron job only queues: nothing is snapshotted yet, and every job is signed and keyed per day.
+    let r = await cron();
+    assert.strictEqual(r.mode, "queue");
+    assert.strictEqual(r.queued, r.total);
+    assert.strictEqual(r.done, 0);
+    const mine = sent.find((m) => q.readJob(m.payload)?.userId === id);
+    assert.ok(mine, "a job was queued for the user");
+    assert.strictEqual(mine.topic, q.TOPIC);
+    assert.match(mine.idempotencyKey, new RegExp(`^snap-${id}-\\d{4}-\\d{2}-\\d{2}$`));
+    assert.deepStrictEqual((await memory.getUser(id)).lastSnapshotAt, before);
+
+    // The consumer takes the snapshot and records changes; a second delivery of the same job does nothing.
+    fake.state.followers = [acct(41, "q1"), acct(42, "q2")];
+    assert.strictEqual(await q.runSnapshotJob(memory, mine.payload), "ok");
+    assert.ok((await memory.getEvents(id)).some((e) => e.kind === "followed_you" && e.login === "q2"));
+    assert.strictEqual(await q.runSnapshotJob(memory, mine.payload), "done", "duplicate delivery is skipped");
+
+    // Forged, tampered and stale jobs are ignored.
+    assert.strictEqual(await q.runSnapshotJob(memory, { job: `snap:${id}:${Date.now()}.forged` }), "invalid");
+    assert.strictEqual(await q.runSnapshotJob(memory, { job: mine.payload.job.replace(`snap:${id}:`, "snap:1001:") }), "invalid");
+    assert.strictEqual(await q.runSnapshotJob(memory, q.makeJob(id, new Date(Date.now() - 3 * 86400e3))), "invalid");
+    assert.strictEqual(await q.runSnapshotJob(memory, null), "invalid");
+    assert.strictEqual(await q.runSnapshotJob(memory, q.makeJob(123456789, new Date())), "gone");
+
+    // GitHub failures throw so the queue retries, and are recorded on the account.
+    fake.state.followMode = "ok";
+    const failing = q.makeJob(id, new Date(Date.now() + 1000));
+    const savedMe = fake.state.me;
+    fake.state.me = { ...savedMe, id: 1 }; // token now "belongs" to another account: permanent
+    await assert.rejects(q.runSnapshotJob(memory, failing), (e) => e.permanent === true);
+    fake.state.me = savedMe;
+    assert.deepStrictEqual(q.retryPolicy({ permanent: true }, { deliveryCount: 1 }), { acknowledge: true });
+    assert.deepStrictEqual(q.retryPolicy(new Error("x"), { deliveryCount: 1 }), { afterSeconds: 60 });
+    assert.deepStrictEqual(q.retryPolicy(new Error("x"), { deliveryCount: 3 }), { afterSeconds: 960 });
+    assert.deepStrictEqual(q.retryPolicy(new Error("x"), { deliveryCount: q.MAX_DELIVERIES }), { acknowledge: true });
+    const now = 1_700_000_000_000;
+    assert.deepStrictEqual(q.retryPolicy({ rateLimited: true, reset: now / 1000 + 600 }, { deliveryCount: 1 }, now), { afterSeconds: 630 });
+
+    // If the queue refuses a job, the cron job snapshots that user itself; if the queue is down, everyone.
+    mode = "refuse-mine";
+    fake.state.followers = [acct(41, "q1"), acct(42, "q2"), acct(43, "q3")];
+    r = await cron();
+    assert.strictEqual(r.done, 1);
+    assert.strictEqual(r.queued, r.total - 1);
+    assert.ok((await memory.getEvents(id)).some((e) => e.login === "q3"));
+    mode = "down";
+    r = await cron();
+    assert.strictEqual(r.queued, 0);
+    assert.strictEqual(r.done + r.failed + r.reauth, r.total);
+
+    // The consumer route loads the real SDK and rejects requests that aren't queue deliveries.
+    const res = await fetch(base + "/api/queues/snapshot", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    assert.ok(res.status === 400 || res.status === 500, `got ${res.status}`);
+  } finally {
+    q.setQueueForTests(null);
+    Object.assign(fake.state, prev);
+    delete process.env.GHFS_SNAPSHOT_QUEUE; delete process.env.GHFS_RATE_LIMITS;
+  }
+});

@@ -123,7 +123,8 @@
     <li><strong>GitHub</strong>: the source of all follower data, and where sign-in and follow changes happen.</li>
     <li><strong>Vercel</strong>: hosts the site and runs its server code. Like any web host, it handles your IP address and request details
       while serving pages and keeps short-lived request logs (<a href="https://vercel.com/legal/privacy-policy">Vercel's privacy policy</a>).
-      ghfstats' own log lines contain at most your numeric GitHub user id.</li>
+      ghfstats' own log lines contain at most your numeric GitHub user id. The daily snapshot is handed to Vercel's queue service as a
+      short message containing only your numeric GitHub user id, which the queue keeps for at most 6 hours.</li>
     <li><strong>Neon</strong>: the Postgres database where the data in section 3 is stored
       (<a href="https://neon.com/privacy-policy">Neon's privacy policy</a>).</li>
   </ul>

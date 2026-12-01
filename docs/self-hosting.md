@@ -43,7 +43,8 @@ The site is static files in `public/` plus serverless functions in `api/`, with 
 5. **Replace the legal pages.** `public/privacy.html` and `public/terms.html` name the operator of ghfstats.vercel.app.
    Rewrite them for yourself, your hosting providers and your jurisdiction.
 
-The daily snapshot job runs at 02:30 UTC. See [Daily snapshots](#daily-snapshots).
+The daily snapshot job runs at 02:30 UTC through Vercel Queues, with nothing extra to set up. See
+[Daily snapshots](#daily-snapshots).
 
 ## Environment variables
 
@@ -56,6 +57,7 @@ The daily snapshot job runs at 02:30 UTC. See [Daily snapshots](#daily-snapshots
 | `CRON_SECRET` | For daily snapshots | Any random string |
 | `GITHUB_APP_SLUG` | For follow and unfollow | The App's name in `github.com/apps/<slug>`. Powers the Install button. |
 | `GHFS_RATE_LIMITS` | No | `off` turns off the request limits, for example in local testing |
+| `GHFS_SNAPSHOT_QUEUE` | No | `on` or `off`: hand daily snapshots to Vercel Queues (default: on when running on Vercel) |
 | `GHFS_SYNC_COOLDOWN_SECONDS` | No | Seconds between manual syncs (default 120) |
 | `GHFS_MEMORY_STORE` | No | `1` keeps data in memory instead of Postgres (development and tests only) |
 | `GHFS_GITHUB_API`, `GHFS_GITHUB_WEB` | No | Point at another GitHub API and web host (used by the tests) |
@@ -80,7 +82,7 @@ on Node 22 and 24 and on Python 3.10 and 3.13.
 ## Architecture
 
 ```
-api/        serverless functions (sign-in, snapshots, lookups, follow actions, daily cron)
+api/        serverless functions (sign-in, lookups, follow actions, daily cron, snapshot queue consumer)
 lib/        shared server code (GitHub client, storage, sessions, crypto, limits)
 public/     the site: pages, scripts, styles, icons, privacy policy and terms
 cli/        standalone Python tool
@@ -105,28 +107,45 @@ compared with the last one to find follows and unfollows, because GitHub keeps n
 
 ## Daily snapshots
 
-There's no server running all the time. Vercel functions only run when a request arrives, so the daily job is a
-[Vercel Cron Job](https://vercel.com/docs/cron-jobs): Vercel itself sends the request on a schedule.
+There's no server running all the time: Vercel functions only run when a request arrives. Daily snapshots use two Vercel
+features together. A [Cron Job](https://vercel.com/docs/cron-jobs) starts the run once a day, and
+[Vercel Queues](https://vercel.com/docs/queues) spreads the work across many function calls.
 
-1. **The schedule** is in `vercel.json`: `"crons": [{ "path": "/api/cron/snapshot", "schedule": "30 2 * * *" }]`, which is
-   02:30 UTC every day. Vercel only runs cron jobs on the production deployment.
-2. **Vercel calls** `GET /api/cron/snapshot` with `Authorization: Bearer $CRON_SECRET`. The function (`api/cron/snapshot.mjs`)
-   refuses any request without that header, so nobody else can trigger it.
-3. **The function loads up to 500 users**, the ones snapshotted longest ago first, and skips anyone whose GitHub sign-in
-   needs renewing.
-4. **For each user, one at a time,** it refreshes their GitHub token if it's about to expire, fetches their followers and
-   following with their own token, compares them with the stored lists, and saves the changes and the day's counts in one
-   transaction (`lib/snapshot.mjs`).
-5. **It stops after about 4 minutes.** The function may run for 5 (`maxDuration: 300` in `vercel.json`), and stopping early
-   leaves time to finish cleanly. Anyone not reached this time has the oldest snapshot, so they go first tomorrow.
+```
+Vercel Cron, 02:30 UTC
+  -> GET /api/cron/snapshot          publishes one signed job per user to the "ghfs-snapshot" topic
+       -> Vercel Queues               delivers each job, in parallel, retrying failures
+            -> POST /api/queues/snapshot    takes that one user's snapshot
+```
 
-On Vercel's Hobby plan, cron jobs can run at most once a day and may start at any point within the scheduled hour, so
-expect snapshots between 02:30 and 03:29 UTC. People can also press **Sync** on their dashboard for an immediate snapshot.
+1. **The cron job** (`api/cron/snapshot.mjs`) runs at 02:30 UTC (`crons` in `vercel.json`). Vercel calls it with
+   `Authorization: Bearer $CRON_SECRET`, and it refuses requests without that header.
+2. **It publishes a job for every signed-in user** whose GitHub sign-in still works, in batches of 100
+   (`lib/snapshot-queue.mjs`). Each batch becomes visible 5 seconds after the previous one, so the work ramps up instead
+   of hitting GitHub and the database all at once. The job's idempotency key is the user id plus the date, so if Vercel
+   calls the cron job twice in a day, the second run adds nothing.
+3. **Vercel Queues calls the consumer** (`api/queues/snapshot.mjs`, registered under `experimentalTriggers` in
+   `vercel.json`) once per job, with many running at the same time. Each call refreshes that user's GitHub token if needed,
+   fetches their followers and following, and saves the changes (`lib/snapshot.mjs`).
+4. **Failures are retried** after 1, 4 and 16 minutes, or right after GitHub's rate limit resets, and dropped after the
+   fourth attempt. Errors that retrying can't fix, such as an account that's too large or a token for another account,
+   aren't retried. Jobs expire after 6 hours, and anyone missed goes first in the next day's run.
 
-**Scaling.** Users are processed one after another inside a single function, so the number snapshotted per day is capped
-by the 4-minute budget: a few hundred small accounts, fewer if accounts are large, since each 100 followers is one more
-GitHub request. If ghfstats outgrows that, the next step is to have the cron job only queue work and fan the snapshots out
-across many function calls, for example with Vercel Queues.
+**Safety.** A queue delivery carries its message in the request, so each job is signed with `AUTH_SECRET` and the
+consumer ignores anything unsigned, altered or more than two days old. Delivery is at least once: a job for someone
+snapshotted after it was queued (a duplicate delivery, or a manual **Sync**) is skipped, and a snapshot that runs twice
+records no extra changes anyway.
+
+**Fallback.** The queue is used when running on Vercel (`VERCEL=1`), or when `GHFS_SNAPSHOT_QUEUE=on`. Elsewhere, with
+`GHFS_SNAPSHOT_QUEUE=off`, or for any jobs the queue refuses, the cron job snapshots users itself, one at a time, for up to
+about 4 minutes, as it did before Queues. Its log line (`cron snapshot`) reports `mode`, `queued`, `done` and `left`.
+
+**Timing.** On Vercel's Hobby plan, cron jobs run at most once a day and may start at any point within the scheduled
+hour, so expect snapshots between 02:30 and about 03:30 UTC. People can also press **Sync** on their dashboard for an
+immediate snapshot.
+
+**Cost.** Each user is one queue message plus one function call a day. Vercel Queues is in public beta and is billed per
+operation; see [Queues pricing](https://vercel.com/docs/queues/pricing).
 
 ## Limits
 
