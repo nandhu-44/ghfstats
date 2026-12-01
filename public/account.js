@@ -29,7 +29,7 @@
       // No sign-in here: the lookup is the main path.
       $("lookupTitle").textContent = "Check any username";
       $("lookupHint").textContent = "Runs in your browser. Without a token, GitHub allows 60 requests an hour, enough for about 3,000 followers plus following.";
-      if (notice) { $("accountLink").hidden = true; $("perks").hidden = true; setNotice(notice); }
+      if (notice) { $("accountLink").hidden = true; $("perks").hidden = true; $("agreeNote").hidden = true; setNotice(notice); }
       else box.hidden = true;
       return;
     }
@@ -40,6 +40,7 @@
       link.classList.remove("gh");
       $("accountHint").textContent = `Signed in as @${cfg.login}. Your account is snapshotted every day.`;
       $("perks").hidden = true;
+      $("agreeNote").hidden = true;
       $("topNav").hidden = false;
       $("topNavLink").textContent = "Your dashboard";
       $("topNavLink").href = "/dashboard";

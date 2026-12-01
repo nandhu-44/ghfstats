@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>What's stored · ghfstats</title>
+  <title>Privacy Policy · ghfstats</title>
+  <meta name="description" content="What ghfstats collects, why, how long it's kept, who else handles it, and how to delete it.">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -14,42 +15,164 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
+<main class="legal">
   <header class="topbar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="32" height="32"><span>ghfstats</span></a></header>
-  <h1 class="page-title">What ghfstats stores</h1>
-  <h2>Without signing in</h2>
-  <p>A quick look at a username runs in your browser and asks GitHub directly. Nothing about it is sent to or stored by ghfstats.</p>
-  <p>To keep the service fair for everyone, the server counts sign-in attempts per network address for a few minutes.
-    The address is hashed before it's counted, so the address itself is never stored.</p>
 
-  <h2>When you sign in with GitHub</h2>
-  <p>ghfstats reads what is already public on your profile. It also asks GitHub for permission to change who you follow,
-    and uses it only when you pick accounts on your dashboard and confirm (see below).</p>
-  <p>To track your account every day, it stores:</p>
+  <h1 class="page-title">Privacy Policy</h1>
+  <p class="updated">Last updated: 1 December 2026</p>
+
+  <div class="summary">
+    <p><strong>The short version.</strong> A quick look without signing in stores nothing on our side. If you sign in with GitHub,
+      ghfstats stores your GitHub profile basics, an encrypted sign-in token, and your follower and following lists so it can spot
+      changes every day. It never sells or shares your data, shows no ads and runs no analytics or tracking.
+      <strong>Delete my data</strong> on your dashboard erases everything and revokes access.</p>
+  </div>
+
+  <nav class="toc" aria-label="Contents">
+    <ol>
+      <li><a href="#who">Who runs ghfstats</a></li>
+      <li><a href="#without-signing-in">Without signing in</a></li>
+      <li><a href="#signed-in">When you sign in with GitHub</a></li>
+      <li><a href="#not-collected">What ghfstats doesn't collect</a></li>
+      <li><a href="#use">How the data is used</a></li>
+      <li><a href="#others">Other people's usernames</a></li>
+      <li><a href="#cookies">Cookies and browser storage</a></li>
+      <li><a href="#processors">Services that handle data for ghfstats</a></li>
+      <li><a href="#retention">How long data is kept</a></li>
+      <li><a href="#security">Security</a></li>
+      <li><a href="#rights">Your choices and rights</a></li>
+      <li><a href="#children">Children</a></li>
+      <li><a href="#self-hosted">Self-hosted copies</a></li>
+      <li><a href="#changes">Changes to this policy</a></li>
+      <li><a href="#contact">Contact</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="who">1. Who runs ghfstats</h2>
+  <p>ghfstats at <a href="https://ghfstats.vercel.app">ghfstats.vercel.app</a> is a free, open-source project run by
+    Nandhu Krishnan A (<a href="https://github.com/nandhu-44">@nandhu-44</a>), who is responsible for the data described here.
+    It is not affiliated with or endorsed by GitHub. The full source code is
+    <a href="https://github.com/nandhu-44/ghfstats">on GitHub</a>, so you can check everything this page says.</p>
+
+  <h2 id="without-signing-in">2. Without signing in</h2>
+  <p>A quick look at a username runs entirely in your browser. Your browser asks GitHub's public API for the account's counts and
+    a few followers, and loads profile pictures from GitHub. Those requests go straight to GitHub, so GitHub sees them under
+    <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">its own privacy statement</a>.
+    Nothing about the lookup is sent to or stored by ghfstats.</p>
+  <p>To stop one network from flooding the sign-in, the server counts sign-in attempts per IP address for 10 minutes.
+    The address is combined with a secret and hashed before it's counted, so the address itself is never written down, and the
+    counts are deleted once they expire.</p>
+
+  <h2 id="signed-in">3. When you sign in with GitHub</h2>
+  <p>"Continue with GitHub" uses a GitHub App. GitHub shows you what it asks for before you approve: your public profile and
+    permission to change who you follow (<em>Followers: read and write</em>). It asks for no access to repositories, private
+    content or your email address. To keep tracking your account, ghfstats stores:</p>
   <ul>
-    <li>your GitHub user id, username, display name and avatar link</li>
-    <li>your GitHub sign-in tokens, encrypted, so the daily snapshot can run while you're away</li>
-    <li>your current followers and following (their public usernames, ids and account types)</li>
-    <li>follow and unfollow events with dates, and a daily count of followers, following and mutuals</li>
-    <li>the times of follows and unfollows you made through ghfstats, to apply the limits below</li>
+    <li><strong>Your profile basics:</strong> GitHub user id, username, display name and avatar link.</li>
+    <li><strong>GitHub sign-in tokens</strong>, encrypted, so the daily snapshot can run while you're away.</li>
+    <li><strong>Your followers and following:</strong> each account's public username, numeric id and type (user, organization or bot),
+      and when ghfstats first saw it.</li>
+    <li><strong>Changes:</strong> each follow and unfollow it finds, with the date, plus a daily count of followers, following and mutuals.</li>
+    <li><strong>Follow actions you take through ghfstats:</strong> the kind (follow or unfollow) and time, to enforce the limits in the
+      <a href="/terms#following">Terms</a>.</li>
+    <li><strong>Sessions:</strong> a hash of your session id and when it expires. The session id itself lives only in your browser's cookie.</li>
+    <li><strong>Sync status:</strong> when your last snapshot ran, and the last error from GitHub, if any.</li>
+    <li><strong>Request counts</strong> for the limits on lookups, insights and manual syncs, keyed by a hash of your account id.</li>
   </ul>
-  <p>Only your own account is tracked. Looking up someone else's username is never saved on the server.
-    Follower insights are fetched when you ask for them and are not stored. When you look up a username while signed in,
-    the lookup uses your GitHub sign-in so you get a higher limit; it isn't stored either.</p>
-  <p>Follows on GitHub are public, so there is no hidden follower data for ghfstats to show.
-    Nothing is sold, shared or used for advertising.</p>
+  <p>Accounts with more than 10,000 followers or following aren't tracked.</p>
 
-  <h2>Following and unfollowing</h2>
-  <p>On your dashboard you can pick accounts to unfollow, or pick people who follow you to follow back. Nothing happens until
-    you confirm the list. ghfstats then makes one request to GitHub for each person, a few seconds apart, and records it in your timeline.</p>
-  <p>GitHub's rules ban automated or high-volume following, so ghfstats never follows anyone on its own, only offers following
-    for people who already follow you, and limits each account to 100 unfollows an hour (300 a day) and 20 follows an hour (50 a day).
-    GitHub doesn't notify anyone you unfollow; people you follow get GitHub's usual notification.</p>
+  <h2 id="not-collected">4. What ghfstats doesn't collect</h2>
+  <ul>
+    <li>Lookups of other usernames. When you're signed in, a lookup uses your GitHub sign-in to get a higher limit, but it isn't saved on the server.</li>
+    <li>Follower insights. They're fetched from GitHub when you ask and are not stored.</li>
+    <li>Your email address, repositories, private GitHub data or payment details.</li>
+    <li>Analytics, advertising identifiers, tracking pixels or fingerprinting. The site loads no third-party scripts.</li>
+  </ul>
 
-  <h2>Stopping</h2>
-  <p>Signing out ends the session in that browser; daily tracking continues. <strong>Delete my data</strong> on your dashboard
-    removes everything above and revokes ghfstats' access on GitHub. You can also revoke access any time from
-    GitHub's settings under Applications.</p>
+  <h2 id="use">5. How the data is used</h2>
+  <p>Only to run ghfstats for you: to show your lists, find who followed or unfollowed you, draw your history, follow or unfollow
+    the accounts you pick and confirm, and keep the service within GitHub's limits. It is never sold, rented, shared for marketing
+    or used to train models. ghfstats doesn't email you.</p>
+  <p>If you're in the EU, UK or a similar jurisdiction: the legal basis for storing your data is performing the service you asked for
+    by signing in. The basis for the hashed request counts is a legitimate interest in keeping the service available to everyone.</p>
+
+  <h2 id="others">6. Other people's usernames</h2>
+  <p>Your follower and following lists name other GitHub users. That's public information on GitHub, and ghfstats stores only what
+    GitHub shows publicly (username, id and account type). It's visible only to the signed-in account it belongs to, and it goes
+    when that account deletes its data. If you appear in someone's list, ghfstats can't remove you separately: their list reflects
+    who follows whom on GitHub.</p>
+
+  <h2 id="cookies">7. Cookies and browser storage</h2>
+  <p>ghfstats sets only the cookies it needs to sign you in. There are no tracking or advertising cookies, so there's no cookie banner.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>What it's for</th><th>How long</th></tr></thead>
+      <tbody>
+        <tr><td><code>ghfs_session</code></td><td>Keeps you signed in. Signed, HttpOnly, contains a random id.</td><td>30 days, or until you sign out</td></tr>
+        <tr><td><code>ghfs_oauth</code></td><td>Protects the sign-in round trip to GitHub. Encrypted.</td><td>10 minutes</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Full lookups you run while signed in keep their snapshots in your browser's local storage (<code>ghfstats:v1</code>), so the next
+    lookup can show what changed. That data never leaves your device. <strong>Clear saved data</strong> on the home page removes it.</p>
+
+  <h2 id="processors">8. Services that handle data for ghfstats</h2>
+  <ul>
+    <li><strong>GitHub</strong>: the source of all follower data, and where sign-in and follow changes happen.</li>
+    <li><strong>Vercel</strong>: hosts the site and runs its server code. Like any web host, it handles your IP address and request details
+      while serving pages and keeps short-lived request logs (<a href="https://vercel.com/legal/privacy-policy">Vercel's privacy policy</a>).
+      ghfstats' own log lines contain at most your numeric GitHub user id.</li>
+    <li><strong>Neon</strong>: the Postgres database where the data in section 3 is stored
+      (<a href="https://neon.com/privacy-policy">Neon's privacy policy</a>).</li>
+  </ul>
+  <p>These providers may process data in countries other than yours, including the United States. ghfstats shares data with nobody
+    else, except where the law requires it.</p>
+
+  <h2 id="retention">9. How long data is kept</h2>
+  <ul>
+    <li><strong>Your account data</strong> stays until you delete it. If GitHub access lapses (for example, you revoke the App on GitHub),
+      daily tracking stops but the stored data stays until you sign in again and delete it, or ask for it to be deleted.</li>
+    <li><strong>Sessions</strong> expire after 30 days and are removed when you sign out.</li>
+    <li><strong>Request counts</strong> expire at the end of their window (10 minutes to an hour) and are then deleted.</li>
+    <li><strong>Hosting logs</strong> are kept by Vercel for a short period under its own policy.</li>
+  </ul>
+
+  <h2 id="security">10. Security</h2>
+  <p>Sign-in tokens are encrypted at rest with AES-256-GCM. Session ids are stored only as hashes. Cookies are HttpOnly and sent only over
+    HTTPS, and state-changing requests are checked to come from the site itself. Sign-in uses GitHub's OAuth flow with PKCE, and tokens
+    never reach your browser. No system is perfectly secure. If a breach ever affected your data, the notice would go on this site and
+    the GitHub repository.</p>
+
+  <h2 id="rights">11. Your choices and rights</h2>
+  <ul>
+    <li><strong>See your data:</strong> your dashboard shows everything stored about your account.</li>
+    <li><strong>Delete it:</strong> <strong>Delete my data and stop tracking</strong> on your dashboard erases everything in section 3 at once
+      and revokes ghfstats' access on GitHub.</li>
+    <li><strong>Revoke access:</strong> you can also remove the App any time in GitHub's settings, under <em>Applications</em>.</li>
+    <li><strong>Sign out:</strong> ends the session in that browser. Daily tracking continues until you delete your data.</li>
+  </ul>
+  <p>Depending on where you live (for example under the GDPR or India's Digital Personal Data Protection Act), you may also have rights to
+    access, correct, export or erase your data, to object to its use, and to complain to your data protection authority. To use any of
+    them, get in touch as described below.</p>
+
+  <h2 id="children">12. Children</h2>
+  <p>ghfstats is for people who have a GitHub account, and GitHub requires users to be at least 13. ghfstats isn't aimed at children and
+    doesn't knowingly collect data from anyone under 13.</p>
+
+  <h2 id="self-hosted">13. Self-hosted copies</h2>
+  <p>ghfstats is open source and anyone can run their own copy. This policy covers only <a href="https://ghfstats.vercel.app">ghfstats.vercel.app</a>.
+    Other copies are run by whoever hosts them. The command-line tool runs on your own computer and sends data only to GitHub.</p>
+
+  <h2 id="changes">14. Changes to this policy</h2>
+  <p>If this policy changes, the new version goes up on this page with a new date. The full history of changes is in the
+    <a href="https://github.com/nandhu-44/ghfstats/commits/main/public/privacy.html">repository's commit log</a>.
+    A change that uses your data in a new way would be announced on the site first.</p>
+
+  <h2 id="contact">15. Contact</h2>
+  <p>For questions or requests, <a href="https://github.com/nandhu-44/ghfstats/issues">open an issue on GitHub</a>. For anything you'd
+    rather not post publicly, use the contact details on <a href="https://github.com/nandhu-44">the maintainer's GitHub profile</a>.</p>
+
+  <footer><a href="/">Home</a> · <a href="/terms">Terms of Service</a> · Source on <a href="https://github.com/nandhu-44/ghfstats">GitHub</a></footer>
 </main>
 </body>
 </html>
