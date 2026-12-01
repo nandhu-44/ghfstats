@@ -2,8 +2,8 @@
 //   GHFS_MEMORY_STORE=1 AUTH_SECRET=... GITHUB_CLIENT_ID=... GITHUB_CLIENT_SECRET=... node scripts/dev.mjs
 // Without a database URL, GHFS_MEMORY_STORE=1 keeps data in memory until the server stops.
 import { createServer } from "node:http";
-import { readFile, stat } from "node:fs/promises";
-import { extname, join, normalize, resolve } from "node:path";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { dirname, extname, join, normalize, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const ROOT = resolve(new URL("..", import.meta.url).pathname);
@@ -32,10 +32,20 @@ async function sendResponse(res, response) {
   res.end(Buffer.from(await response.arrayBuffer()));
 }
 
+/** The function file for an /api path, like Vercel: an exact match, or a [param].mjs file in the same folder. */
+async function apiFile(pathname) {
+  const file = normalize(join(ROOT, pathname.replace(/\/+$/, "") + ".mjs"));
+  if (!file.startsWith(join(ROOT, "api") + "/")) return null;
+  try { await stat(file); return file; } catch { /* try a dynamic segment */ }
+  try {
+    const dynamic = (await readdir(dirname(file))).find((n) => /^\[[A-Za-z0-9_]+\]\.mjs$/.test(n));
+    return dynamic ? join(dirname(file), dynamic) : null;
+  } catch { return null; }
+}
+
 async function handleApi(req, res, pathname, origin) {
-  const file = normalize(join(ROOT, pathname + ".mjs"));
-  if (!file.startsWith(join(ROOT, "api"))) return notFound(res);
-  try { await stat(file); } catch { return notFound(res); }
+  const file = await apiFile(pathname);
+  if (!file) return notFound(res);
   const mod = await import(pathToFileURL(file).href);
   const fn = mod[req.method];
   if (!fn) { res.writeHead(405, { allow: Object.keys(mod).join(", ") }); return res.end(); }

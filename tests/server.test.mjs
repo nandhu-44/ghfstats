@@ -246,6 +246,15 @@ test("full flow: sign in, baseline, changes, refresh, insights, cron, re-auth, s
   assert.strictEqual((await c.getJson("/api/me")).status, 401);
 });
 
+test("sign-in routes share one function: unknown routes and wrong methods are refused", async () => {
+  enableSignIn();
+  assert.strictEqual((await fetch(base + "/api/auth/nope", { redirect: "manual" })).status, 404);
+  assert.strictEqual((await fetch(base + "/api/auth/__proto__", { redirect: "manual" })).status, 404);
+  assert.strictEqual((await fetch(base + "/api/auth/logout", { redirect: "manual" })).status, 405, "logout is POST only");
+  assert.strictEqual((await fetch(base + "/api/auth/login", { method: "POST", redirect: "manual" })).status, 405);
+  assert.strictEqual((await fetch(base + "/api/auth/login", { redirect: "manual" })).status, 302);
+});
+
 test("a stolen session cookie can't be forged", async () => {
   enableSignIn();
   const c = client();
@@ -535,7 +544,7 @@ test("daily snapshots through the queue: one signed job per user, fallback, dupl
     assert.strictEqual(r.done + r.failed + r.reauth, r.total);
 
     // The consumer route loads the real SDK and rejects requests that aren't queue deliveries.
-    const res = await fetch(base + "/api/cron/snapshot", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    const res = await fetch(base + "/api/queues/snapshot", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     assert.ok(res.status === 400 || res.status === 500, `got ${res.status}`);
   } finally {
     q.setQueueForTests(null);

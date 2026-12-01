@@ -83,7 +83,7 @@ on Node 22 and 24 and on Python 3.10 and 3.13.
 
 ```
 api/        serverless functions (sign-in, lookups, follow actions, daily cron, snapshot queue consumer)
-lib/        shared server code (GitHub client, storage, sessions, crypto, limits)
+lib/        shared server code (GitHub client, storage, sessions, crypto, limits, sign-in routes, snapshot queue)
 public/     the site: pages, scripts, styles, icons, privacy policy and terms
 cli/        standalone Python tool
 scripts/    local dev server that mimics Vercel
@@ -115,7 +115,7 @@ features together. A [Cron Job](https://vercel.com/docs/cron-jobs) starts the ru
 Vercel Cron, 02:30 UTC
   -> GET /api/cron/snapshot          publishes one signed job per user to the "ghfs-snapshot" topic
        -> Vercel Queues               delivers each job, in parallel, retrying failures
-            -> POST /api/cron/snapshot      takes that one user's snapshot
+            -> POST /api/queues/snapshot    takes that one user's snapshot (private: only the queue can call it)
 ```
 
 1. **The cron job** (`api/cron/snapshot.mjs`) runs at 02:30 UTC (`crons` in `vercel.json`). Vercel calls it with
@@ -124,15 +124,16 @@ Vercel Cron, 02:30 UTC
    (`lib/snapshot-queue.mjs`). Each batch becomes visible 5 seconds after the previous one, so the work ramps up instead
    of hitting GitHub and the database all at once. The job's idempotency key is the user id plus the date, so if Vercel
    calls the cron job twice in a day, the second run adds nothing.
-3. **Vercel Queues calls the consumer**, a `POST` to the same function (registered under `experimentalTriggers` in
-   `vercel.json`), once per job, with many running at the same time. Each call refreshes that user's GitHub token if needed,
+3. **Vercel Queues calls the consumer** (`api/queues/snapshot.mjs`, registered under `experimentalTriggers` in
+   `vercel.json`) once per job, with many running at the same time. Each call refreshes that user's GitHub token if needed,
    fetches their followers and following, and saves the changes (`lib/snapshot.mjs`).
 4. **Failures are retried** after 1, 4 and 16 minutes, or right after GitHub's rate limit resets, and dropped after the
    fourth attempt. Errors that retrying can't fix, such as an account that's too large or a token for another account,
    aren't retried. Jobs expire after 6 hours, and anyone missed goes first in the next day's run.
 
-**Safety.** A queue delivery carries its message in the request, so each job is signed with `AUTH_SECRET` and the
-consumer ignores anything unsigned, altered or more than two days old. Delivery is at least once: a job for someone
+**Safety.** The queue trigger makes the consumer function private: Vercel only lets its queue service call it, and it
+can't be reached from the internet. Jobs are also signed with `AUTH_SECRET`, and the consumer ignores anything unsigned,
+altered or more than two days old. Delivery is at least once: a job for someone
 snapshotted after it was queued (a duplicate delivery, or a manual **Sync**) is skipped, and a snapshot that runs twice
 records no extra changes anyway.
 
@@ -144,9 +145,10 @@ about 4 minutes, as it did before Queues. Its log line (`cron snapshot`) reports
 hour, so expect snapshots between 02:30 and about 03:30 UTC. People can also press **Sync** on their dashboard for an
 immediate snapshot.
 
-**One function, two entry points.** The cron job (`GET`) and the queue consumer (`POST`) live in the same file,
-`api/cron/snapshot.mjs`, because Vercel's Hobby plan allows at most 12 functions per deployment and ghfstats uses all 12.
-Adding a function file needs either merging two others or the Pro plan.
+**Function count.** Vercel's Hobby plan allows at most 12 functions per deployment, and each file in `api/` is one.
+ghfstats uses 10: the four sign-in routes share `api/auth/[action].mjs` (their handlers are in `lib/auth/`). The cron job
+and the queue consumer must stay separate, because a function with a queue trigger is private and Vercel Cron couldn't
+reach it.
 
 **Cost.** Each user is one queue message plus one function call a day. Vercel Queues is in public beta and is billed per
 operation; see [Queues pricing](https://vercel.com/docs/queues/pricing).

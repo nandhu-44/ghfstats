@@ -1,18 +1,14 @@
-// Daily snapshots. One function with two entry points, because Vercel's Hobby plan allows at most
-// 12 functions per deployment:
+// GET /api/cron/snapshot: run daily by Vercel Cron (see vercel.json).
 //
-// GET  /api/cron/snapshot  run daily by Vercel Cron (see vercel.json). On Vercel it publishes one job
-//                          per signed-in user to Vercel Queues. Elsewhere (or with GHFS_SNAPSHOT_QUEUE=off),
-//                          and for any jobs the queue wouldn't take, it snapshots users itself, oldest
-//                          first, until the time budget runs out; anyone left over goes first next time.
-// POST /api/cron/snapshot  called by Vercel Queues once per job on the "ghfs-snapshot" topic (see
-//                          experimentalTriggers in vercel.json). Takes that one user's snapshot; returning
-//                          acknowledges the message, throwing has it retried according to retryPolicy.
+// On Vercel it publishes one job per signed-in user to Vercel Queues, and api/queues/snapshot.mjs
+// takes the snapshots in parallel, with retries. Elsewhere (or with GHFS_SNAPSHOT_QUEUE=off), and for
+// any jobs the queue wouldn't take, it snapshots users itself, oldest first, until the time budget
+// runs out; anyone left over goes first next time.
 import { env, signInConfigured, snapshotQueueEnabled } from "../../lib/config.mjs";
 import { safeEqual } from "../../lib/crypto.mjs";
 import { fail, handle, json } from "../../lib/http.mjs";
 import { ReauthError, takeSnapshot } from "../../lib/snapshot.mjs";
-import { enqueueSnapshots, retryPolicy, runSnapshotJob } from "../../lib/snapshot-queue.mjs";
+import { enqueueSnapshots } from "../../lib/snapshot-queue.mjs";
 import { getStore } from "../../lib/store.mjs";
 
 const BUDGET_MS = 240e3;
@@ -60,13 +56,3 @@ export const GET = handle(async (request) => {
   console.log("cron snapshot", JSON.stringify(result));
   return json(result);
 });
-
-let queueHandler = null;
-
-export const POST = async (request) => {
-  queueHandler ||= (await import("@vercel/queue")).handleCallback(
-    async (message) => { await runSnapshotJob(await getStore(), message); },
-    { retry: (error, metadata) => retryPolicy(error, metadata) },
-  );
-  return queueHandler(request);
-};
